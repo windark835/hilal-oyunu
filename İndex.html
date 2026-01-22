@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HİLAL GÖZLEMCİSİ</title>
+  <style>
+    :root{
+      --accent:#9b59b6;
+      --accent2:#8e44ad;
+      --bg1:#15001a;
+      --bg2:#000;
+      --danger:#e74c3c;
+    }
+    *{ box-sizing:border-box; }
+    html, body{
+      margin:0;
+      width:100%;
+      height:100%;
+      background:#000;
+      overflow:hidden;
+      font-family:'Courier New', Courier, monospace;
+      -webkit-user-select:none;
+      user-select:none;
+    }
+    #game-container{
+      position:fixed;
+      inset:0;
+      width:100vw;
+      height:100vh;
+      background: radial-gradient(circle at center, var(--bg1) 0%, var(--bg2) 100%);
+      touch-action:none; /* Chrome mobilde kritik */
+    }
+    .stars{
+      position:absolute; inset:0;
+      background-image:
+        radial-gradient(1px 1px at 20px 30px, white, transparent),
+        radial-gradient(1.5px 1.5px at 120px 80px, white, transparent),
+        radial-gradient(1px 1px at 60px 150px, white, transparent),
+        radial-gradient(1.5px 1.5px at 220px 60px, white, transparent);
+      background-size: 240px 220px;
+      opacity:0.55;
+      pointer-events:none;
+    }
+    #ui-layer{
+      position:absolute;
+      top:12px;
+      left:0;
+      width:100%;
+      z-index:20;
+      pointer-events:none;
+      text-align:center;
+    }
+    #title{
+      margin:0;
+      color:#fff;
+      text-shadow:0 0 15px var(--accent);
+      font-size:1.2rem;
+      letter-spacing:2px;
+      text-transform:uppercase;
+    }
+    #hud{
+      display:flex;
+      gap:10px;
+      justify-content:center;
+      flex-wrap:wrap;
+      margin-top:10px;
+      padding:0 10px;
+    }
+    .pill{
+      display:inline-block;
+      background: rgba(155,89,182,0.18);
+      border: 1px solid rgba(155,89,182,0.75);
+      color:#d2b4de;
+      padding:6px 12px;
+      border-radius:999px;
+      font-weight:bold;
+      font-size:0.95rem;
+      min-width:120px;
+    }
+    .space-obj{
+      position:absolute;
+      z-index:2;
+      transform-origin:center;
+      -webkit-tap-highlight-color:transparent;
+      padding:12px; /* parmak hedef alanı */
+      line-height:1;
+    }
+    #flashlight-layer{
+      position:absolute; inset:0;
+      z-index:10;
+      pointer-events:none;
+      background: radial-gradient(
+        circle 120px at var(--x, 50%) var(--y, 50%),
+        rgba(255,255,255,0.06) 0%,
+        transparent 120px,
+        rgba(0,0,0,0.985) 140px,
+        rgba(0,0,0,1) 210px
+      );
+    }
+    .error-msg{
+      position:absolute;
+      color:var(--danger);
+      font-weight:bold;
+      font-size:26px;
+      pointer-events:none;
+      z-index:30;
+      text-shadow:1px 1px 0 #000;
+      animation: popUp 0.55s forwards;
+    }
+    @keyframes popUp{
+      0%{ transform:scale(0.5); opacity:0; }
+      45%{ transform:scale(1.6); opacity:1; }
+      100%{ transform:scale(1); opacity:0; }
+    }
+    #game-modal{
+      display:flex;
+      position:fixed;
+      inset:0;
+      background: rgba(0,0,0,0.92);
+      z-index:100;
+      flex-direction:column;
+      justify-content:center;
+      align-items:center;
+      text-align:center;
+      padding: 18px;
+      color:#fff;
+    }
+    #modal-title{
+      margin:0 0 10px 0;
+      font-size:2rem;
+      text-shadow:0 0 14px var(--accent);
+    }
+    #modal-desc{
+      margin:0;
+      color:#ddd;
+      max-width: 92%;
+      line-height:1.5;
+      font-size:1.05rem;
+    }
+    .btn{
+      background: linear-gradient(45deg, var(--accent2), var(--accent));
+      color:#fff;
+      border:none;
+      padding:18px 48px;
+      font-size:1.2rem;
+      border-radius:999px;
+      margin-top:22px;
+      font-weight:bold;
+      box-shadow:0 0 22px rgba(155,89,182,0.5);
+      -webkit-tap-highlight-color:transparent;
+    }
+    .btn:active{ transform:scale(0.97); opacity:0.88; }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div class="stars"></div>
+
+    <div id="ui-layer">
+      <h1 id="title">HİLAL GÖZLEMCİSİ</h1>
+      <div id="hud">
+        <div class="pill" id="level-badge">SEVİYE 1 / 4</div>
+        <div class="pill" id="lives">CAN: ❤️❤️❤️</div>
+        <div class="pill" id="timeleft">SÜRE: 20</div>
+        <div class="pill" id="score">SKOR: 0</div>
+      </div>
+    </div>
+
+    <div id="flashlight-layer"></div>
+  </div>
+
+  <div id="game-modal">
+    <h1 id="modal-title">GÖREV BAŞLIYOR</h1>
+    <p id="modal-desc">
+      🌙 Hilali bul ve dokun.<br>
+      ❌ Yanlış dokunuş can götürür.<br>
+      ⏳ Süre bitmeden bulmak zorundasın.
+    </p>
+    <button id="start-btn" class="btn">BAŞLAT</button>
+  </div>
+
+<script>
+  // 🔥 Chrome mobilde dokunma çalışsın diye: container üzerinde touchmove'da preventDefault şart.
+  const container = document.getElementById('game-container');
+  const flashlight = document.getElementById('flashlight-layer');
+  const modal = document.getElementById('game-modal');
+  const startBtn = document.getElementById('start-btn');
+
+  const badge = document.getElementById('level-badge');
+  const livesEl = document.getElementById('lives');
+  const timeleftEl = document.getElementById('timeleft');
+  const scoreEl = document.getElementById('score');
+
+  // Audio (Chrome mobilde ilk dokunuşta açılır)
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  let audioCtx;
+  function initAudio(){
+    if(!audioCtx) audioCtx = new AudioContext();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playSound(type){
+    if(!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    if(type === 'win'){
+      osc.type='triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.linearRampToValueAtTime(980, now + 0.12);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.3);
+      osc.start(now); osc.stop(now + 0.3);
+    } else if(type === 'wrong'){
+      osc.type='sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.16);
+      osc.start(now); osc.stop(now + 0.16);
+    } else if(type === 'tick'){
+      osc.type='square';
+      osc.frequency.setValueAtTime(900, now);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.linearRampToValueAtTime(0, now + 0.06);
+      osc.start(now); osc.stop(now + 0.06);
+    }
+  }
+
+  // zorluk
+  const levels = [
+    { size: 44, count: 40, time: 20, speed: 0.20, msg: "Isınma bitti." },
+    { size: 30, count: 70, time: 18, speed: 0.30, msg: "Artık zor." },
+    { size: 22, count: 110, time: 15, speed: 0.42, msg: "Çok zor!" },
+    { size: 18, count: 140, time: 12, speed: 0.55, msg: "Efsane zor 😈" }
+  ];
+  const decoys = ['🌕','🌔','🌖','🌓','🌗','⭐','✨','☄️'];
+
+  let currentLevel = 0;
+  let gameActive = false;
+  let lives = 3;
+  let score = 0;
+  let timeLeft = 20;
+
+  let countdownId = null;
+  let driftRAF = null;
+
+  function renderHUD(){
+    badge.textContent = `SEVİYE ${currentLevel+1} / ${levels.length}`;
+    livesEl.textContent = `CAN: ${'❤️'.repeat(Math.max(0,lives)) || '—'}`;
+    timeleftEl.textContent = `SÜRE: ${timeLeft}`;
+    scoreEl.textContent = `SKOR: ${score}`;
+  }
+
+  function updateLight(x, y){
+    const r = container.getBoundingClientRect();
+    const cx = Math.max(0, Math.min(r.width, x - r.left));
+    const cy = Math.max(0, Math.min(r.height, y - r.top));
+    flashlight.style.setProperty('--x', cx + 'px');
+    flashlight.style.setProperty('--y', cy + 'px');
+  }
+
+  // ✅ kritik: touchmove preventDefault'i container üstünde yap
+  container.addEventListener('touchmove', (e) => {
+    if(gameActive) e.preventDefault();
+    const t = e.touches[0];
+    updateLight(t.clientX, t.clientY);
+  }, { passive:false });
+
+  container.addEventListener('touchstart', (e) => {
+    if(modal.style.display !== 'none') return;
+    const t = e.touches[0];
+    updateLight(t.clientX, t.clientY);
+  }, { passive:true });
+
+  // PC için
+  document.addEventListener('mousemove', (e) => updateLight(e.clientX, e.clientY));
+
+  function clearObjects(){
+    container.querySelectorAll('.space-obj').forEach(el => el.remove());
+  }
+
+  function startCountdown(sec){
+    timeLeft = sec;
+    renderHUD();
+    clearInterval(countdownId);
+    countdownId = setInterval(() => {
+      if(!gameActive) return;
+      timeLeft--;
+      renderHUD();
+      if(timeLeft <= 5 && timeLeft > 0) playSound('tick');
+      if(timeLeft <= 0) loseRound("Süre bitti!");
+    }, 1000);
+  }
+  function stopCountdown(){
+    clearInterval(countdownId);
+    countdownId = null;
+  }
+
+  function spawnObject(isTarget, px){
+    const el = document.createElement('div');
+    el.className = 'space-obj';
+    el.style.fontSize = px + 'px';
+
+    const x = Math.random()*88 + 6;
+    const y = Math.random()*78 + 14;
+    el.style.left = x + '%';
+    el.style.top  = y + '%';
+    el.style.transform = `rotate(${Math.random()*360}deg)`;
+
+    if(isTarget){
+      el.textContent = '🌙';
+      el.id = 'target-moon';
+
+      const winHandler = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        winRound();
+      };
+      el.addEventListener('touchstart', winHandler, {passive:false});
+      el.addEventListener('click', winHandler);
+
+    } else {
+      el.textContent = decoys[Math.floor(Math.random()*decoys.length)];
+      el.style.opacity = "0.65";
+
+      const wrongHandler = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        let cx, cy;
+        if(e.touches){ cx = e.touches[0].clientX; cy = e.touches[0].clientY; }
+        else { cx = e.clientX; cy = e.clientY; }
+        wrongClick(cx, cy);
+      };
+      el.addEventListener('touchstart', wrongHandler, {passive:false});
+      el.addEventListener('click', wrongHandler);
+    }
+
+    container.appendChild(el);
+  }
+
+  function startDrift(speed){
+    const target = document.getElementById('target-moon');
+    if(!target) return;
+
+    function step(){
+      if(!gameActive) return;
+
+      let left = parseFloat(target.style.left);
+      let top  = parseFloat(target.style.top);
+
+      left += (Math.random()-0.5) * speed;
+      top  += (Math.random()-0.5) * speed;
+
+      left = Math.max(4, Math.min(96, left));
+      top  = Math.max(10, Math.min(92, top));
+
+      target.style.left = left + '%';
+      target.style.top  = top + '%';
+
+      driftRAF = requestAnimationFrame(step);
+    }
+    driftRAF = requestAnimationFrame(step);
+  }
+  function stopDrift(){
+    if(driftRAF){ cancelAnimationFrame(driftRAF); driftRAF=null; }
+  }
+
+  function loadLevel(i){
+    gameActive = true;
+    currentLevel = i;
+    renderHUD();
+
+    clearObjects();
+    stopCountdown();
+    stopDrift();
+
+    const cfg = levels[currentLevel];
+    startCountdown(cfg.time);
+
+    for(let k=0; k<cfg.count; k++) spawnObject(false, cfg.size);
+    spawnObject(true, cfg.size);
+
+    startDrift(cfg.speed);
+  }
+
+  function showError(x, y){
+    const r = container.getBoundingClientRect();
+    const msg = document.createElement('div');
+    msg.className = 'error-msg';
+    msg.style.left = (x - r.left) + 'px';
+    msg.style.top  = (y - r.top) + 'px';
+    msg.textContent = "✖";
+    container.appendChild(msg);
+    setTimeout(()=>msg.remove(), 550);
+  }
+
+  function wrongClick(x, y){
+    if(!gameActive) return;
+    playSound('wrong');
+    showError(x, y);
+    lives--;
+    renderHUD();
+    if(lives <= 0) loseRound("Canın bitti!");
+  }
+
+  function winRound(){
+    if(!gameActive) return;
+    gameActive = false;
+
+    playSound('win');
+    stopCountdown();
+    stopDrift();
+
+    score += (timeLeft * 10) + ((currentLevel+1)*50);
+    renderHUD();
+
+    setTimeout(() => {
+      if(currentLevel < levels.length - 1){
+        modal.querySelector('#modal-title').textContent = "BULDUN! 🔥";
+        modal.querySelector('#modal-desc').innerHTML = `${levels[currentLevel+1].msg}<br><br><b>Skor:</b> ${score}`;
+        startBtn.textContent = "SONRAKİ SEVİYE";
+        startBtn.dataset.action = "next";
+        modal.style.display = 'flex';
+      } else {
+        modal.querySelector('#modal-title').textContent = "ŞAMPİYON! 🏆";
+        modal.querySelector('#modal-desc').innerHTML = `Tüm seviyeler bitti!<br><br><b>Final Skor:</b> ${score}`;
+        startBtn.textContent = "YENİDEN OYNA";
+        startBtn.dataset.action = "restart";
+        modal.style.display = 'flex';
+      }
+    }, 200);
+  }
+
+  function loseRound(reason){
+    gameActive = false;
+    stopCountdown();
+    stopDrift();
+
+    // ✅ kaybedince sıfırla
+    lives = 3; score = 0; currentLevel = 0;
+    renderHUD();
+
+    modal.querySelector('#modal-title').textContent = "KAYBETTİN 😵";
+    modal.querySelector('#modal-desc').innerHTML = `${reason}<br><br><b>Oyun sıfırlandı.</b> Seviye 1’den başla.`;
+    startBtn.textContent = "TEKRAR DENE";
+    startBtn.dataset.action = "restart";
+    modal.style.display = 'flex';
+  }
+
+  function handleStart(e){
+    e.preventDefault();
+    e.stopPropagation();
+    initAudio();
+
+    const action = startBtn.dataset.action || "restart";
+    modal.style.display = 'none';
+
+    if(action === "next") loadLevel(currentLevel + 1);
+    else {
+      lives = 3; score = 0; currentLevel = 0;
+      renderHUD();
+      loadLevel(0);
+    }
+  }
+
+  startBtn.addEventListener('touchstart', handleStart, {passive:false});
+  startBtn.addEventListener('click', handleStart);
+
+  startBtn.dataset.action = "restart";
+  renderHUD();
+</script>
+</body>
+</html>
